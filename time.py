@@ -42,12 +42,12 @@ ICON_ICO = os.path.join(ASSETS_DIR, "time_tracker.ico")
 ICON_PNG = os.path.join(ASSETS_DIR, "time_tracker.png")
 
 UI_FONT = "Segoe UI"
-FONT_DURATION = (UI_FONT, 24, "bold")
+FONT_DURATION = (UI_FONT, 20, "bold")
 
 # Monospace family for time values: Cascadia Mono where installed, else Consolas.
 MONO_FONT = "Consolas"
 MONO_FONT_CANDIDATES = ("Cascadia Mono", "Consolas")
-RECENT_TASK_LIMIT = 55  # characters shown in the recent-entries task column
+RECENT_TASK_LIMIT = 44  # characters shown in the recent-entries task column
 
 # tk.Text is not a ttk widget and sv-ttk's tk_setPalette resets its colours on
 # the first idle cycle, so they are re-applied explicitly after the theme settles.
@@ -224,7 +224,7 @@ def apply_theme(root):
     style = ttk.Style(root)
     # Large variant of the accent button for the primary "Log Time" action.
     style.layout("BigAccent.TButton", style.layout("Accent.TButton"))
-    style.configure("BigAccent.TButton", font=(UI_FONT, 13, "bold"))
+    style.configure("BigAccent.TButton", font=(UI_FONT, 12, "bold"))
     # Section titles.
     style.configure("TLabelframe.Label", font=(UI_FONT, 10, "bold"))
     # Recent-entries table: mono Start/End columns, normal task column.
@@ -255,8 +255,8 @@ class TimeTrackerApp:
     def __init__(self, root):
         self.root = root
         self.root.title("Silvius Time Tracker")
-        self.root.geometry("640x700")
-        self.root.minsize(620, 690)
+        self.root.geometry("540x440")
+        self.root.minsize(520, 430)
         apply_window_icon(root)
         apply_theme(root)
 
@@ -269,6 +269,7 @@ class TimeTrackerApp:
         self.recent_dates = self.load_recent_dates()
         initial_start = self.last_end_dt or datetime.now().replace(second=0, microsecond=0)
         self._badge_visible = False
+        self._hint_visible = False
 
         self._build_ui(initial_start)
         self._attach_traces()
@@ -380,26 +381,53 @@ class TimeTrackerApp:
         if hasattr(self, "task_text"):
             self.task_text.configure(**TASK_TEXT_COLORS)
 
+    def _show_hint(self, text, color=WARN_COLOR):
+        """Show the reason line under the duration only when there is a reason."""
+        if text:
+            self.hint_label.config(text=text, foreground=color)
+            if not self._hint_visible:
+                self.hint_label.pack(fill="x", pady=(1, 0))
+                self._hint_visible = True
+        elif self._hint_visible:
+            self.hint_label.pack_forget()
+            self._hint_visible = False
+
+    def show_shortcuts(self):
+        """Full shortcut and time-format reference (kept off the main window)."""
+        messagebox.showinfo(
+            "Shortcuts",
+            "Ctrl+Enter            Log Time\n"
+            "Ctrl+O                Open Excel\n"
+            "F5                    End = Now\n"
+            "Shift+F5              Start = Now\n"
+            "Ctrl+1 … Ctrl+8       End = Start + 15m … 2h (left to right)\n"
+            "Alt+← / Alt+T / Alt+→  Entry date −1 day / Today / +1 day\n"
+            "↑ / ↓                 Focused time ±1 minute\n"
+            "Shift+↑ / Shift+↓     Focused time ±15 minutes\n"
+            "Mouse wheel           Focused time ±1 minute (±15 with Shift)\n\n"
+            "Time input: 937 · 9:37 · 09.37 → HH:MM\n"
+            "An End time earlier than Start means next day (+1 day badge).")
+
     # ------------------------------------------------------------------- UI
     def _build_ui(self, initial_start):
         self.date_var = tk.StringVar(value=date.today().strftime("%Y-%m-%d"))
         self.start_time_var = tk.StringVar(value=initial_start.strftime(TIME_FORMAT))
         self.end_time_var = tk.StringVar(value="")
 
-        main = ttk.Frame(self.root, padding=(16, 10))
+        main = ttk.Frame(self.root, padding=(12, 8))
         main.pack(fill="both", expand=True)
 
-        entry_frame = ttk.LabelFrame(main, text=" Entry ", padding=(12, 6))
-        entry_frame.pack(fill="x", pady=(0, 8))
+        # Date + times + presets (flat section, no label-frame chrome)
+        entry_frame = ttk.Frame(main)
+        entry_frame.pack(fill="x", pady=(0, 6))
 
-        # Single date for the whole entry
         date_row = ttk.Frame(entry_frame)
         date_row.pack(fill="x")
         ttk.Label(date_row, text="Date:", width=6, anchor="w").pack(side=tk.LEFT)
         self.date_box = ttk.Combobox(date_row, textvariable=self.date_var,
                                      values=self.recent_dates, width=12,
                                      font=(UI_FONT, 10))
-        self.date_box.pack(side=tk.LEFT, padx=(6, 6))
+        self.date_box.pack(side=tk.LEFT, padx=(4, 4))
         ttk.Button(date_row, text="◀", width=2,
                    command=lambda: self.step_date(self.date_var, -1)).pack(side=tk.LEFT)
         ttk.Button(date_row, text="Today", style="Accent.TButton",
@@ -407,104 +435,98 @@ class TimeTrackerApp:
         ttk.Button(date_row, text="▶", width=2,
                    command=lambda: self.step_date(self.date_var, 1)).pack(side=tk.LEFT)
 
-        # Start time
-        start_row = ttk.Frame(entry_frame)
-        start_row.pack(fill="x", pady=(8, 0))
-        ttk.Label(start_row, text="Start:", width=6, anchor="w").pack(side=tk.LEFT)
-        self.start_time_entry = self._make_time_field(start_row, self.start_time_var)
-        self.start_time_entry.pack(side=tk.LEFT, padx=(6, 10))
-        ttk.Button(start_row, text="Now (Shift+F5)", style="Accent.TButton",
+        # Start and End share one row
+        times_row = ttk.Frame(entry_frame)
+        times_row.pack(fill="x", pady=(6, 0))
+        ttk.Label(times_row, text="Start:", width=6, anchor="w").pack(side=tk.LEFT)
+        self.start_time_entry = self._make_time_field(times_row, self.start_time_var)
+        self.start_time_entry.pack(side=tk.LEFT, padx=(4, 6))
+        ttk.Button(times_row, text="Now ⇧F5", style="Accent.TButton",
                    command=lambda: self.set_now("start")).pack(side=tk.LEFT)
-
-        # End time (earlier than Start = next day, shown by the badge)
-        end_row = ttk.Frame(entry_frame)
-        end_row.pack(fill="x", pady=(8, 0))
-        ttk.Label(end_row, text="End:", width=6, anchor="w").pack(side=tk.LEFT)
-        self.end_time_entry = self._make_time_field(end_row, self.end_time_var)
-        self.end_time_entry.pack(side=tk.LEFT, padx=(6, 10))
-        ttk.Button(end_row, text="Now (F5)", style="Accent.TButton",
+        ttk.Label(times_row, text="End:", width=4, anchor="w").pack(side=tk.LEFT, padx=(14, 0))
+        self.end_time_entry = self._make_time_field(times_row, self.end_time_var)
+        self.end_time_entry.pack(side=tk.LEFT, padx=(4, 6))
+        ttk.Button(times_row, text="Now F5", style="Accent.TButton",
                    command=lambda: self.set_now("end")).pack(side=tk.LEFT)
-        self.next_day_badge = ttk.Label(end_row, text="+1 day", style="Badge.TLabel")
+        self.next_day_badge = ttk.Label(times_row, text="+1 day", style="Badge.TLabel")
 
         chips_row = ttk.Frame(entry_frame)
-        chips_row.pack(fill="x", pady=(10, 0))
-        ttk.Label(chips_row, text="End = Start +", foreground=MUTED_COLOR,
-                  font=(UI_FONT, 9)).pack(side=tk.LEFT)
+        chips_row.pack(fill="x", pady=(6, 0))
+        ttk.Label(chips_row, text="Start +", foreground=MUTED_COLOR,
+                  font=(UI_FONT, 8)).pack(side=tk.LEFT, padx=(0, 4))
         for label, minutes in END_PRESETS:
-            ttk.Button(chips_row, text=label,
-                       command=lambda m=minutes: self.apply_end_offset(m)).pack(side=tk.LEFT, padx=(4, 0))
+            ttk.Button(chips_row, text=label, padding=(6, 1),
+                       command=lambda m=minutes: self.apply_end_offset(m)).pack(side=tk.LEFT, padx=(3, 0))
 
-        # Live feedback: large duration + reason
+        # One feedback line: duration + status; reason appears below only when needed
         feedback = ttk.Frame(main)
         feedback.pack(fill="x", pady=(0, 2))
-        ttk.Label(feedback, text="Duration", foreground=MUTED_COLOR,
-                  font=(UI_FONT, 9)).pack(anchor="w")
-        self.duration_label = ttk.Label(feedback, text="—", font=FONT_DURATION,
+        feedback_row = ttk.Frame(feedback)
+        feedback_row.pack(fill="x")
+        ttk.Label(feedback_row, text="Duration", foreground=MUTED_COLOR,
+                  font=(UI_FONT, 9)).pack(side=tk.LEFT, anchor="s", pady=(0, 4), padx=(0, 8))
+        self.duration_label = ttk.Label(feedback_row, text="—", font=FONT_DURATION,
                                         foreground=MUTED_COLOR, anchor="w")
-        self.duration_label.pack(fill="x")
+        self.duration_label.pack(side=tk.LEFT)
+        self.status_label = ttk.Label(feedback_row, text="", font=(UI_FONT, 10, "bold"),
+                                      foreground=SUCCESS_COLOR, wraplength=300,
+                                      justify="left", anchor="w")
+        self.status_label.pack(side=tk.LEFT, padx=(12, 0), anchor="s", pady=(0, 3))
         self.hint_label = ttk.Label(feedback, text="", font=(UI_FONT, 9),
                                     foreground=WARN_COLOR, anchor="w", justify="left",
-                                    wraplength=580)
-        self.hint_label.pack(fill="x")
+                                    wraplength=480)
+        self._hint_visible = False
 
-        # Task description (ttk has no text-area widget, so tk.Text is styled to match)
-        ttk.Label(main, text="What is done?", font=(UI_FONT, 11),
-                  anchor="w").pack(pady=(6, 4), fill="x")
-        self.task_text = tk.Text(main, font=(UI_FONT, 11), height=3, width=40,
+        # Task description: label sits inline so it costs no extra row
+        task_row = ttk.Frame(main)
+        task_row.pack(fill="x", pady=(4, 0))
+        self.task_label = ttk.Label(task_row, text="What is done?", font=(UI_FONT, 10),
+                                    foreground=MUTED_COLOR, anchor="nw")
+        self.task_label.pack(side=tk.LEFT, anchor="n", padx=(0, 8), pady=(4, 0))
+        self.task_text = tk.Text(task_row, font=(UI_FONT, 10), height=3, width=30,
                                  wrap=tk.WORD, relief="flat", bd=0,
-                                 highlightthickness=2, padx=8, pady=6,
+                                 highlightthickness=2, padx=6, pady=4,
                                  **TASK_TEXT_COLORS)
-        self.task_text.pack(fill="both", expand=True)
+        self.task_text.pack(side=tk.LEFT, fill="x", expand=True)
 
         # Buttons: Log Time is the only large coloured button
         button_frame = ttk.Frame(main)
-        button_frame.pack(pady=(10, 4))
+        button_frame.pack(pady=(6, 2))
         ttk.Button(button_frame, text="Log Time (Ctrl+Enter)", style="BigAccent.TButton",
-                   padding=(20, 8), command=self.log_time).pack(side=tk.LEFT, padx=(0, 8))
+                   padding=(16, 5), command=self.log_time).pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(button_frame, text="Open Excel (Ctrl+O)",
                    command=self.open_excel).pack(side=tk.LEFT)
 
-        # Inline status line (replaces the modal "Success" popup)
-        self.status_label = ttk.Label(main, text="", font=(UI_FONT, 10, "bold"),
-                                      foreground=SUCCESS_COLOR, wraplength=580,
-                                      justify="left")
-        self.status_label.pack(fill="x", pady=(0, 2))
-
-        # Last 5 rows already saved to the workbook (mono Start/End columns)
-        recent_frame = ttk.LabelFrame(main, text=" Recent entries (last 5) ", padding=(8, 4))
-        recent_frame.pack(fill="x", pady=(4, 4))
+        # Last 5 rows already saved (compact rows, mono Start/End)
+        recent_frame = ttk.LabelFrame(main, text=" Recent entries (last 5) ", padding=(6, 2))
+        recent_frame.pack(fill="x", pady=(4, 2))
         table = ttk.Frame(recent_frame)
         table.pack(fill="x")
-        table.grid_columnconfigure(0, minsize=128, weight=0)
-        table.grid_columnconfigure(1, minsize=128, weight=0)
+        table.grid_columnconfigure(0, minsize=115, weight=0)
+        table.grid_columnconfigure(1, minsize=115, weight=0)
         table.grid_columnconfigure(2, weight=1)
-        ttk.Label(table, text="Start", style="RecentHeaderTime.TLabel",
-                  anchor="w").grid(row=0, column=0, sticky="w")
-        ttk.Label(table, text="End", style="RecentHeaderTime.TLabel",
-                  anchor="w").grid(row=0, column=1, sticky="w")
-        ttk.Label(table, text="What is done?", style="RecentHeader.TLabel",
-                  anchor="w").grid(row=0, column=2, sticky="w")
-        ttk.Separator(table, orient="horizontal").grid(row=1, column=0, columnspan=3,
-                                                       sticky="ew", pady=(3, 3))
         self.recent_rows = []
-        for index in range(5):
-            grid_row = index + 2
+        for grid_row in range(5):
             start_label = ttk.Label(table, text="", style="RecentTime.TLabel", anchor="w")
             end_label = ttk.Label(table, text="", style="RecentTime.TLabel", anchor="w")
             task_label = ttk.Label(table, text="", style="RecentTask.TLabel", anchor="w")
-            start_label.grid(row=grid_row, column=0, sticky="w", pady=1)
-            end_label.grid(row=grid_row, column=1, sticky="w", pady=1)
-            task_label.grid(row=grid_row, column=2, sticky="ew", pady=1)
+            start_label.grid(row=grid_row, column=0, sticky="w")
+            end_label.grid(row=grid_row, column=1, sticky="w")
+            task_label.grid(row=grid_row, column=2, sticky="ew")
             self.recent_rows.append((start_label, end_label, task_label))
 
-        # Keyboard shortcuts + accepted time formats
+        # One-line shortcut hint + full reference in a popup
+        footer = ttk.Frame(main)
+        footer.pack(fill="x")
         self.shortcuts_label = ttk.Label(
-            main,
-            text=("Keys: Ctrl+Enter Log Time · Ctrl+O Open Excel · F5 End Now · Shift+F5 Start Now\n"
-                  "Ctrl+1…8 presets (left→right) · Alt+← / Alt+T / Alt+→ date · ↑/↓ ±1 min · Shift+↑/↓ ±15 min · wheel\n"
-                  "Times: 937 · 9:37 · 09.37 → HH:MM · an End earlier than Start means next day (+1 day)"),
-            font=(UI_FONT, 9), foreground=MUTED_COLOR, justify="center")
-        self.shortcuts_label.pack(pady=(0, 2))
+            footer,
+            text="Ctrl+Enter Log · Ctrl+O Excel · F5 End Now · Shift+F5 Start Now · Ctrl+1…8 presets",
+            font=(UI_FONT, 8), foreground=MUTED_COLOR)
+        self.shortcuts_label.pack(side=tk.LEFT)
+        self.help_link = ttk.Label(footer, text="? Shortcuts", font=(UI_FONT, 9, "bold"),
+                                   foreground="#005fb8", cursor="hand2")
+        self.help_link.pack(side=tk.RIGHT, padx=(8, 0))
+        self.help_link.bind("<Button-1>", lambda _event: self.show_shortcuts())
 
     # ------------------------------------------------------------ time input
     def _make_time_field(self, parent, var):
@@ -692,7 +714,7 @@ class TimeTrackerApp:
         if parse_date_text(self.date_var.get()) is None:
             self._set_badge(False)
             self.duration_label.config(text="—", foreground=ERROR_COLOR)
-            self.hint_label.config(text="Entry date is not valid (use YYYY-MM-DD).", foreground=ERROR_COLOR)
+            self._show_hint("Entry date is not valid (use YYYY-MM-DD).", ERROR_COLOR)
             return
 
         start_text = self.start_time_var.get().strip()
@@ -706,20 +728,20 @@ class TimeTrackerApp:
         if start_error or end_error:
             self._set_badge(False)
             self.duration_label.config(text="—", foreground=ERROR_COLOR)
-            self.hint_label.config(text=start_error or end_error, foreground=ERROR_COLOR)
+            self._show_hint(start_error or end_error, ERROR_COLOR)
             return
 
         if not start_text or not end_text:
             self._set_badge(False)
             self.duration_label.config(text="—", foreground=MUTED_COLOR)
-            self.hint_label.config(text="")
+            self._show_hint("")
             return
 
         start_dt, end_dt, next_day, error = self.read_entry()
         if error:
             self._set_badge(False)
             self.duration_label.config(text="—", foreground=ERROR_COLOR)
-            self.hint_label.config(text=error, foreground=ERROR_COLOR)
+            self._show_hint(error, ERROR_COLOR)
             return
 
         self._set_badge(next_day)
@@ -729,19 +751,19 @@ class TimeTrackerApp:
 
         if errors:
             self.duration_label.config(text=format_duration(delta), foreground=ERROR_COLOR)
-            self.hint_label.config(text=errors[0], foreground=ERROR_COLOR)
+            self._show_hint(errors[0], ERROR_COLOR)
             return
 
         if delta > LONG_ENTRY_LIMIT:
             self.duration_label.config(text=format_duration(delta), foreground=ERROR_COLOR)
             long_message = next((w for w in warnings if "longer than" in w), warnings[0])
-            self.hint_label.config(text=long_message, foreground=ERROR_COLOR)
+            self._show_hint(long_message, ERROR_COLOR)
         elif warnings:
             self.duration_label.config(text=format_duration(delta), foreground=WARN_COLOR)
-            self.hint_label.config(text=warnings[0], foreground=WARN_COLOR)
+            self._show_hint(warnings[0], WARN_COLOR)
         else:
             self.duration_label.config(text=format_duration(delta), foreground=TEXT_COLOR)
-            self.hint_label.config(text="")
+            self._show_hint("")
 
     def set_status(self, text, color):
         self.status_label.config(text=text, foreground=color)
