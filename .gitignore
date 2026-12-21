@@ -1,0 +1,13 @@
+# Local virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local time log (personal data)
+time_tracking.xlsx
+~$*.xlsx
+
+# Shortcut files
+*.lnk

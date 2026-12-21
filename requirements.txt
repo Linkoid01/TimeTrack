@@ -1,0 +1,4 @@
+# Runtime dependencies for time.py
+# tkinter ships with the standard Windows Python installer and is not a pip package.
+openpyxl==3.1.5
+sv-ttk==2.6.1
