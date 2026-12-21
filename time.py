@@ -255,8 +255,8 @@ class TimeTrackerApp:
     def __init__(self, root):
         self.root = root
         self.root.title("Silvius Time Tracker")
-        self.root.geometry("540x440")
-        self.root.minsize(520, 430)
+        self.root.geometry("520x470")
+        self.root.minsize(500, 460)
         apply_window_icon(root)
         apply_theme(root)
 
@@ -392,6 +392,16 @@ class TimeTrackerApp:
             self.hint_label.pack_forget()
             self._hint_visible = False
 
+    def _task_tab_to_log(self, _event=None):
+        """Tab from the task box moves to Log Time instead of inserting a tab."""
+        self.log_button.focus_set()
+        return "break"
+
+    def _task_tab_to_end(self, _event=None):
+        """Shift+Tab from the task box returns to the End time field."""
+        self.end_time_entry.focus_set()
+        return "break"
+
     def show_shortcuts(self):
         """Full shortcut and time-format reference (kept off the main window)."""
         messagebox.showinfo(
@@ -399,12 +409,13 @@ class TimeTrackerApp:
             "Ctrl+Enter            Log Time\n"
             "Ctrl+O                Open Excel\n"
             "F5                    End = Now\n"
-            "Shift+F5              Start = Now\n"
+            "F6                    Start = Now\n"
             "Ctrl+1 … Ctrl+8       End = Start + 15m … 2h (left to right)\n"
             "Alt+← / Alt+T / Alt+→  Entry date −1 day / Today / +1 day\n"
             "↑ / ↓                 Focused time ±1 minute\n"
             "Shift+↑ / Shift+↓     Focused time ±15 minutes\n"
-            "Mouse wheel           Focused time ±1 minute (±15 with Shift)\n\n"
+            "Mouse wheel           Focused time ±1 minute (±15 with Shift)\n"
+            "Tab                   Start → End → What is done? → Log Time\n\n"
             "Time input: 937 · 9:37 · 09.37 → HH:MM\n"
             "An End time earlier than Start means next day (+1 day badge).")
 
@@ -426,36 +437,40 @@ class TimeTrackerApp:
         ttk.Label(date_row, text="Date:", width=6, anchor="w").pack(side=tk.LEFT)
         self.date_box = ttk.Combobox(date_row, textvariable=self.date_var,
                                      values=self.recent_dates, width=12,
-                                     font=(UI_FONT, 10))
+                                     font=(UI_FONT, 10), takefocus=False)
         self.date_box.pack(side=tk.LEFT, padx=(4, 4))
-        ttk.Button(date_row, text="◀", width=2,
+        ttk.Button(date_row, text="◀", width=2, takefocus=False,
                    command=lambda: self.step_date(self.date_var, -1)).pack(side=tk.LEFT)
-        ttk.Button(date_row, text="Today", style="Accent.TButton",
+        ttk.Button(date_row, text="Today", style="Accent.TButton", takefocus=False,
                    command=lambda: self.set_date_today(self.date_var)).pack(side=tk.LEFT, padx=4)
-        ttk.Button(date_row, text="▶", width=2,
+        ttk.Button(date_row, text="▶", width=2, takefocus=False,
                    command=lambda: self.step_date(self.date_var, 1)).pack(side=tk.LEFT)
 
-        # Start and End share one row
-        times_row = ttk.Frame(entry_frame)
-        times_row.pack(fill="x", pady=(6, 0))
-        ttk.Label(times_row, text="Start:", width=6, anchor="w").pack(side=tk.LEFT)
-        self.start_time_entry = self._make_time_field(times_row, self.start_time_var)
-        self.start_time_entry.pack(side=tk.LEFT, padx=(4, 6))
-        ttk.Button(times_row, text="Now ⇧F5", style="Accent.TButton",
+        # Start time
+        start_row = ttk.Frame(entry_frame)
+        start_row.pack(fill="x", pady=(6, 0))
+        ttk.Label(start_row, text="Start:", width=6, anchor="w").pack(side=tk.LEFT)
+        self.start_time_entry = self._make_time_field(start_row, self.start_time_var)
+        self.start_time_entry.pack(side=tk.LEFT, padx=(4, 8))
+        ttk.Button(start_row, text="Now (F6)", style="Accent.TButton", takefocus=False,
                    command=lambda: self.set_now("start")).pack(side=tk.LEFT)
-        ttk.Label(times_row, text="End:", width=4, anchor="w").pack(side=tk.LEFT, padx=(14, 0))
-        self.end_time_entry = self._make_time_field(times_row, self.end_time_var)
-        self.end_time_entry.pack(side=tk.LEFT, padx=(4, 6))
-        ttk.Button(times_row, text="Now F5", style="Accent.TButton",
+
+        # End time (earlier than Start = next day, shown by the badge)
+        end_row = ttk.Frame(entry_frame)
+        end_row.pack(fill="x", pady=(6, 0))
+        ttk.Label(end_row, text="End:", width=6, anchor="w").pack(side=tk.LEFT)
+        self.end_time_entry = self._make_time_field(end_row, self.end_time_var)
+        self.end_time_entry.pack(side=tk.LEFT, padx=(4, 8))
+        ttk.Button(end_row, text="Now (F5)", style="Accent.TButton", takefocus=False,
                    command=lambda: self.set_now("end")).pack(side=tk.LEFT)
-        self.next_day_badge = ttk.Label(times_row, text="+1 day", style="Badge.TLabel")
+        self.next_day_badge = ttk.Label(end_row, text="+1 day", style="Badge.TLabel")
 
         chips_row = ttk.Frame(entry_frame)
         chips_row.pack(fill="x", pady=(6, 0))
         ttk.Label(chips_row, text="Start +", foreground=MUTED_COLOR,
                   font=(UI_FONT, 8)).pack(side=tk.LEFT, padx=(0, 4))
         for label, minutes in END_PRESETS:
-            ttk.Button(chips_row, text=label, padding=(6, 1),
+            ttk.Button(chips_row, text=label, padding=(6, 1), takefocus=False,
                        command=lambda m=minutes: self.apply_end_offset(m)).pack(side=tk.LEFT, padx=(3, 0))
 
         # One feedback line: duration + status; reason appears below only when needed
@@ -488,13 +503,18 @@ class TimeTrackerApp:
                                  highlightthickness=2, padx=6, pady=4,
                                  **TASK_TEXT_COLORS)
         self.task_text.pack(side=tk.LEFT, fill="x", expand=True)
+        self.task_text.bind("<Tab>", self._task_tab_to_log)
+        self.task_text.bind("<Shift-Tab>", self._task_tab_to_end)
+        self.task_text.bind("<ISO_Left_Tab>", self._task_tab_to_end)
 
         # Buttons: Log Time is the only large coloured button
         button_frame = ttk.Frame(main)
         button_frame.pack(pady=(6, 2))
-        ttk.Button(button_frame, text="Log Time (Ctrl+Enter)", style="BigAccent.TButton",
-                   padding=(16, 5), command=self.log_time).pack(side=tk.LEFT, padx=(0, 8))
-        ttk.Button(button_frame, text="Open Excel (Ctrl+O)",
+        self.log_button = ttk.Button(button_frame, text="Log Time (Ctrl+Enter)",
+                                     style="BigAccent.TButton", padding=(16, 5),
+                                     command=self.log_time)
+        self.log_button.pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Button(button_frame, text="Open Excel (Ctrl+O)", takefocus=False,
                    command=self.open_excel).pack(side=tk.LEFT)
 
         # Last 5 rows already saved (compact rows, mono Start/End)
@@ -520,7 +540,7 @@ class TimeTrackerApp:
         footer.pack(fill="x")
         self.shortcuts_label = ttk.Label(
             footer,
-            text="Ctrl+Enter Log · Ctrl+O Excel · F5 End Now · Shift+F5 Start Now · Ctrl+1…8 presets",
+            text="Ctrl+Enter Log · Ctrl+O Excel · F5 End Now · F6 Start Now · Ctrl+1…8 presets",
             font=(UI_FONT, 8), foreground=MUTED_COLOR)
         self.shortcuts_label.pack(side=tk.LEFT)
         self.help_link = ttk.Label(footer, text="? Shortcuts", font=(UI_FONT, 9, "bold"),
@@ -583,7 +603,7 @@ class TimeTrackerApp:
         self.task_text.bind("<Control-Return>", self._shortcut_log)
         self.root.bind_all("<Control-o>", lambda _event: self._run_shortcut(self.open_excel))
         self.root.bind_all("<F5>", lambda _event: self._run_shortcut(lambda: self.set_now("end")))
-        self.root.bind_all("<Shift-F5>", lambda _event: self._run_shortcut(lambda: self.set_now("start")))
+        self.root.bind_all("<F6>", lambda _event: self._run_shortcut(lambda: self.set_now("start")))
         self.root.bind_all("<Alt-Key-Left>",
                            lambda _event: self._run_shortcut(lambda: self.step_date(self.date_var, -1)))
         self.root.bind_all("<Alt-Key-Right>",

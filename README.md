@@ -28,8 +28,10 @@ The first run creates `time_tracking.xlsx` in the project folder.
 
 Quick usage: times accept `937`, `9:37` or `09.37` and are normalised to
 `HH:MM`. `Up`/`Down` changes the focused time by 1 minute, `Shift+Up`/`Shift+Down`
-by 15 minutes, and the mouse wheel works too. The last five saved entries are
-shown at the bottom; click **? Shortcuts** for the full key and time-format list.
+by 15 minutes, and the mouse wheel works too. `F5` stamps End Now and `F6` stamps
+Start Now; `Tab` moves Start → End → What is done? → Log Time. The last five
+saved entries are shown at the bottom; click **? Shortcuts** for the full key
+and time-format reference.
 
 ## Desktop shortcut (no terminal window)
 
