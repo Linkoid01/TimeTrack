@@ -51,6 +51,9 @@ interpreter), not at `TimeTracker.bat`, so no console window appears.
    - Click **OK**.
 
 The **Start in** folder matters: the app stores `time_tracking.xlsx` there.
+Keep the `assets` folder next to `time.py` — it contains the app/taskbar icon.
+If another PC still shows the Python taskbar icon after pulling the latest code,
+unpin/re-pin the app or recreate the shortcut above with the custom icon.
 
 ### PowerShell (run from the TimeTrack folder)
 

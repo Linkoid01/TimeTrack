@@ -188,6 +188,17 @@ def enable_dpi_awareness():
             pass
 
 
+def enable_windows_app_id():
+    """Give the process its own taskbar identity instead of pythonw.exe's."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Linkoid01.TimeTrack")
+    except Exception:
+        pass
+
+
 def configure_fonts(root):
     """Use Segoe UI for ttk widgets, dialogs and menus."""
     for name, size, weight in (
@@ -238,17 +249,22 @@ def apply_theme(root):
 
 
 def apply_window_icon(root):
-    """Use the custom clock icon instead of Tk's default feather."""
-    try:
-        if os.name == "nt" and os.path.exists(ICON_ICO):
+    """Use the custom clock icon in the title bar and on the Windows taskbar."""
+    # On Windows the ICO must be the only icon call: adding iconphoto there
+    # replaces the taskbar icon with the Python interpreter's icon.
+    if os.name == "nt" and os.path.exists(ICON_ICO):
+        try:
             root.iconbitmap(default=ICON_ICO)
             return
-        if os.path.exists(ICON_PNG):
+        except Exception:
+            pass
+    if os.path.exists(ICON_PNG):
+        try:
             image = tk.PhotoImage(file=ICON_PNG)
             root.iconphoto(True, image)
             root.icon_image = image  # keep a reference
-    except Exception:
-        pass
+        except Exception:
+            pass
 
 
 class TimeTrackerApp:
@@ -858,6 +874,7 @@ class TimeTrackerApp:
 
 if __name__ == "__main__":
     enable_dpi_awareness()
+    enable_windows_app_id()
     root = tk.Tk()
     app = TimeTrackerApp(root)
     root.mainloop()
